@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>AgriTrack CM</title>
-  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <style>
     body { font-family: system-ui, -apple-system, sans-serif; }
@@ -106,23 +106,60 @@
     let inventory = [];
     let sales = [];
 
-    function loadData() {
-      const savedInventory = localStorage.getItem('agritrack_inventory');
-      const savedSales = localStorage.getItem('agritrack_sales');
-      if (savedInventory) inventory = JSON.parse(savedInventory);
-      if (savedSales) sales = JSON.parse(savedSales);
+    // IndexedDB setup (fixes sandboxed localStorage error)
+    const DB_NAME = 'AgriTrackCM';
+    const STORE_NAME = 'data';
+    let db;
+
+    function openDB() {
+      return new Promise((resolve, reject) => {
+        const request = indexedDB.open(DB_NAME, 1);
+        request.onupgradeneeded = (e) => {
+          db = e.target.result;
+          if (!db.objectStoreNames.contains(STORE_NAME)) {
+            db.createObjectStore(STORE_NAME);
+          }
+        };
+        request.onsuccess = (e) => {
+          db = e.target.result;
+          resolve();
+        };
+        request.onerror = (e) => reject(e);
+      });
     }
 
-    function saveData() {
-      localStorage.setItem('agritrack_inventory', JSON.stringify(inventory));
-      localStorage.setItem('agritrack_sales', JSON.stringify(sales));
+    async function loadData() {
+      if (!db) await openDB();
+      return new Promise((resolve) => {
+        const tx = db.transaction(STORE_NAME, 'readonly');
+        const store = tx.objectStore(STORE_NAME);
+        const invReq = store.get('inventory');
+        const salesReq = store.get('sales');
+
+        invReq.onsuccess = () => { inventory = invReq.result || []; };
+        salesReq.onsuccess = () => { sales = salesReq.result || []; };
+
+        tx.oncomplete = () => resolve();
+      });
+    }
+
+    async function saveData() {
+      if (!db) await openDB();
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      const store = tx.objectStore(STORE_NAME);
+      store.put(inventory, 'inventory');
+      store.put(sales, 'sales');
     }
 
     function resetData() {
       if (confirm("Reset all data? This cannot be undone.")) {
-        localStorage.clear();
         inventory = [];
         sales = [];
+        if (db) {
+          const tx = db.transaction(STORE_NAME, 'readwrite');
+          const store = tx.objectStore(STORE_NAME);
+          store.clear();
+        }
         renderAll();
       }
     }
@@ -134,8 +171,8 @@
       const buy = parseFloat(document.getElementById('item-buy').value);
       const sell = parseFloat(document.getElementById('item-sell').value);
 
-      if (!name || !qty || !buy || !sell) {
-        alert("Fill all fields");
+      if (!name || isNaN(qty) || isNaN(buy) || isNaN(sell)) {
+        alert("Please fill all fields correctly");
         return;
       }
 
@@ -143,33 +180,8 @@
       saveData();
       renderInventory();
       showTab(1);
-      // clear form
       document.getElementById('item-name').value = '';
       document.getElementById('item-qty').value = '';
-    }
-
-    function renderInventory() {
-      const tbody = document.querySelector('#inventory-table tbody');
-      tbody.innerHTML = '';
-      let totalValue = 0;
-
-      inventory.forEach((item, i) => {
-        const value = item.qty * item.sell;
-        totalValue += value;
-        const row = document.createElement('tr');
-        row.className = 'border-b hover:bg-green-50';
-        row.innerHTML = `
-          <td class="py-4">${item.name} <span class="text-xs text-green-600">(${item.unit})</span></td>
-          <td class="text-center">${item.qty}</td>
-          <td class="text-center">${item.buy}</td>
-          <td class="text-center">${item.sell}</td>
-          <td class="text-center font-medium">${value} XAF</td>
-          <td><button onclick="deleteItem(${i})" class="text-red-500 text-sm">×</button></td>
-        `;
-        tbody.appendChild(row);
-      });
-
-      document.getElementById('total-value').textContent = totalValue.toLocaleString() + ' XAF';
     }
 
     function deleteItem(i) {
@@ -193,8 +205,8 @@
       const idx = parseInt(document.getElementById('sale-item').value);
       const qtySold = parseFloat(document.getElementById('sale-qty').value);
 
-      if (isNaN(idx) || !qtySold || qtySold <= 0) {
-        alert("Select item and quantity");
+      if (isNaN(idx) || isNaN(qtySold) || qtySold <= 0) {
+        alert("Select item and enter valid quantity");
         return;
       }
 
@@ -207,18 +219,41 @@
       const profit = qtySold * (item.sell - item.buy);
       item.qty -= qtySold;
 
-      const saleRecord = {
+      sales.push({
         date: new Date().toLocaleDateString('en-GB'),
         item: item.name,
         qty: qtySold,
         profit: profit
-      };
-      sales.push(saleRecord);
+      });
 
       saveData();
       renderAll();
       alert(`Sale logged! Profit: ${profit} XAF`);
       showTab(3);
+    }
+
+    function renderInventory() {
+      const tbody = document.querySelector('#inventory-table tbody');
+      tbody.innerHTML = '';
+      let totalValue = 0;
+
+      inventory.forEach((item, i) => {
+        const value = item.qty * item.sell;
+        totalValue += value;
+        const row = document.createElement('tr');
+        row.className = 'border-b hover:bg-green-50';
+        row.innerHTML = `
+          <td class="py-4">${item.name} <span class="text-xs text-green-600">(${item.unit})</span></td>
+          <td class="text-center">${item.qty}</td>
+          <td class="text-center">${item.buy}</td>
+          <td class="text-center">${item.sell}</td>
+          <td class="text-center font-medium">${value.toLocaleString()} XAF</td>
+          <td><button onclick="deleteItem(${i})" class="text-red-500 text-sm">×</button></td>
+        `;
+        tbody.appendChild(row);
+      });
+
+      document.getElementById('total-value').textContent = totalValue.toLocaleString() + ' XAF';
     }
 
     function renderSales() {
@@ -230,7 +265,7 @@
         totalProfit += s.profit;
         const row = document.createElement('tr');
         row.className = 'border-b';
-        row.innerHTML = `<td class="py-3">${s.date}</td><td>${s.item}</td><td class="text-center">${s.qty}</td><td class="text-right font-medium">${s.profit} XAF</td>`;
+        row.innerHTML = `<td class="py-3">${s.date}</td><td>${s.item}</td><td class="text-center">${s.qty}</td><td class="text-right font-medium">${s.profit.toLocaleString()} XAF</td>`;
         tbody.appendChild(row);
       });
 
@@ -287,7 +322,6 @@
       if (n === 2) populateSaleDropdown();
     }
 
-    // Sample data for new users
     function addSampleData() {
       if (inventory.length === 0) {
         inventory = [
@@ -300,9 +334,9 @@
       }
     }
 
-    // Init
-    window.onload = () => {
-      loadData();
+    // Initialize
+    window.onload = async () => {
+      await loadData();
       addSampleData();
       renderAll();
       showTab(0);
