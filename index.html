@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AgriTrack CM</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; }
+    .card { transition: all 0.2s; }
+  </style>
+</head>
+<body class="bg-green-50 text-green-950">
+  <div class="max-w-7xl mx-auto">
+    <!-- Header -->
+    <div class="bg-green-700 text-white p-4 flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <span class="text-3xl">🌱</span>
+        <div>
+          <h1 class="text-2xl font-bold">AgriTrack CM</h1>
+          <p class="text-green-100 text-sm">Inventory • Sales • Profits for Cameroonian farmers</p>
+        </div>
+      </div>
+      <button onclick="resetData()" class="bg-white text-green-700 px-4 py-2 rounded-xl text-sm font-medium hover:bg-green-100">Reset Data</button>
+    </div>
+
+    <div class="flex flex-col md:flex-row min-h-[calc(100vh-73px)]">
+      <!-- Sidebar -->
+      <div class="md:w-64 bg-white border-r p-4 space-y-2">
+        <button onclick="showTab(0)" class="tab-btn active w-full text-left px-4 py-3 rounded-2xl flex items-center gap-3 text-green-700 font-medium">📊 Dashboard</button>
+        <button onclick="showTab(1)" class="tab-btn w-full text-left px-4 py-3 rounded-2xl flex items-center gap-3 hover:bg-green-50">📦 Inventory</button>
+        <button onclick="showTab(2)" class="tab-btn w-full text-left px-4 py-3 rounded-2xl flex items-center gap-3 hover:bg-green-50">💰 Log Sale</button>
+        <button onclick="showTab(3)" class="tab-btn w-full text-left px-4 py-3 rounded-2xl flex items-center gap-3 hover:bg-green-50">📋 Reports</button>
+      </div>
+
+      <!-- Main Content -->
+      <div class="flex-1 p-6 overflow-auto" id="content">
+        <!-- Tab 0: Dashboard -->
+        <div id="tab-0">
+          <h2 class="text-3xl font-bold mb-6">Dashboard</h2>
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div class="bg-white p-6 rounded-3xl card shadow-sm">
+              <p class="text-green-600 text-sm">Total Inventory Value</p>
+              <p id="total-value" class="text-4xl font-bold text-green-700">0 XAF</p>
+            </div>
+            <div class="bg-white p-6 rounded-3xl card shadow-sm">
+              <p class="text-green-600 text-sm">Total Profit So Far</p>
+              <p id="total-profit" class="text-4xl font-bold text-emerald-600">0 XAF</p>
+            </div>
+            <div class="bg-white p-6 rounded-3xl card shadow-sm">
+              <p class="text-green-600 text-sm">Low Stock Items</p>
+              <p id="low-stock-count" class="text-4xl font-bold text-amber-600">0</p>
+            </div>
+          </div>
+          <div class="mt-8">
+            <canvas id="salesChart" height="100"></canvas>
+          </div>
+        </div>
+
+        <!-- Tab 1: Inventory -->
+        <div id="tab-1" class="hidden">
+          <h2 class="text-3xl font-bold mb-6">Inventory</h2>
+          <div class="bg-white rounded-3xl p-6 mb-6">
+            <div class="grid grid-cols-2 md:grid-cols-5 gap-4">
+              <input id="item-name" placeholder="Item name (e.g. Tomatoes)" class="border rounded-2xl px-4 py-3">
+              <input id="item-unit" value="kg" placeholder="Unit" class="border rounded-2xl px-4 py-3">
+              <input id="item-qty" type="number" placeholder="Quantity" class="border rounded-2xl px-4 py-3">
+              <input id="item-buy" type="number" placeholder="Buy price (XAF)" class="border rounded-2xl px-4 py-3">
+              <input id="item-sell" type="number" placeholder="Sell price (XAF)" class="border rounded-2xl px-4 py-3">
+            </div>
+            <button onclick="addItem()" class="mt-4 bg-green-700 text-white px-8 py-3 rounded-2xl font-medium">Add to Inventory</button>
+          </div>
+          <table class="w-full" id="inventory-table">
+            <thead><tr class="border-b"><th class="text-left py-3">Item</th><th>Qty</th><th>Buy</th><th>Sell</th><th>Value</th><th></th></tr></thead>
+            <tbody class="text-sm"></tbody>
+          </table>
+        </div>
+
+        <!-- Tab 2: Log Sale -->
+        <div id="tab-2" class="hidden">
+          <h2 class="text-3xl font-bold mb-6">Log a Sale</h2>
+          <div class="bg-white rounded-3xl p-8 max-w-md mx-auto">
+            <select id="sale-item" class="w-full border rounded-2xl px-4 py-4 mb-4"></select>
+            <input id="sale-qty" type="number" placeholder="Quantity sold" class="w-full border rounded-2xl px-4 py-4 mb-4">
+            <button onclick="logSale()" class="w-full bg-emerald-600 text-white py-4 rounded-3xl font-medium text-lg">Log Sale & Calculate Profit</button>
+          </div>
+        </div>
+
+        <!-- Tab 3: Reports -->
+        <div id="tab-3" class="hidden">
+          <h2 class="text-3xl font-bold mb-6">Sales Reports</h2>
+          <div class="bg-white rounded-3xl p-6">
+            <table class="w-full" id="sales-table">
+              <thead><tr class="border-b"><th class="text-left py-3">Date</th><th>Item</th><th>Qty</th><th>Profit (XAF)</th></tr></thead>
+              <tbody class="text-sm"></tbody>
+            </table>
+          </div>
+          <p class="mt-6 text-center text-green-700 font-medium" id="total-profit-report"></p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let inventory = [];
+    let sales = [];
+
+    function loadData() {
+      const savedInventory = localStorage.getItem('agritrack_inventory');
+      const savedSales = localStorage.getItem('agritrack_sales');
+      if (savedInventory) inventory = JSON.parse(savedInventory);
+      if (savedSales) sales = JSON.parse(savedSales);
+    }
+
+    function saveData() {
+      localStorage.setItem('agritrack_inventory', JSON.stringify(inventory));
+      localStorage.setItem('agritrack_sales', JSON.stringify(sales));
+    }
+
+    function resetData() {
+      if (confirm("Reset all data? This cannot be undone.")) {
+        localStorage.clear();
+        inventory = [];
+        sales = [];
+        renderAll();
+      }
+    }
+
+    function addItem() {
+      const name = document.getElementById('item-name').value.trim();
+      const unit = document.getElementById('item-unit').value.trim() || 'kg';
+      const qty = parseFloat(document.getElementById('item-qty').value);
+      const buy = parseFloat(document.getElementById('item-buy').value);
+      const sell = parseFloat(document.getElementById('item-sell').value);
+
+      if (!name || !qty || !buy || !sell) {
+        alert("Fill all fields");
+        return;
+      }
+
+      inventory.push({ name, unit, qty, buy, sell });
+      saveData();
+      renderInventory();
+      showTab(1);
+      // clear form
+      document.getElementById('item-name').value = '';
+      document.getElementById('item-qty').value = '';
+    }
+
+    function renderInventory() {
+      const tbody = document.querySelector('#inventory-table tbody');
+      tbody.innerHTML = '';
+      let totalValue = 0;
+
+      inventory.forEach((item, i) => {
+        const value = item.qty * item.sell;
+        totalValue += value;
+        const row = document.createElement('tr');
+        row.className = 'border-b hover:bg-green-50';
+        row.innerHTML = `
+          <td class="py-4">${item.name} <span class="text-xs text-green-600">(${item.unit})</span></td>
+          <td class="text-center">${item.qty}</td>
+          <td class="text-center">${item.buy}</td>
+          <td class="text-center">${item.sell}</td>
+          <td class="text-center font-medium">${value} XAF</td>
+          <td><button onclick="deleteItem(${i})" class="text-red-500 text-sm">×</button></td>
+        `;
+        tbody.appendChild(row);
+      });
+
+      document.getElementById('total-value').textContent = totalValue.toLocaleString() + ' XAF';
+    }
+
+    function deleteItem(i) {
+      inventory.splice(i, 1);
+      saveData();
+      renderInventory();
+    }
+
+    function populateSaleDropdown() {
+      const select = document.getElementById('sale-item');
+      select.innerHTML = '<option value="">Select item...</option>';
+      inventory.forEach((item, i) => {
+        const opt = document.createElement('option');
+        opt.value = i;
+        opt.textContent = `${item.name} (${item.qty} ${item.unit} left)`;
+        select.appendChild(opt);
+      });
+    }
+
+    function logSale() {
+      const idx = parseInt(document.getElementById('sale-item').value);
+      const qtySold = parseFloat(document.getElementById('sale-qty').value);
+
+      if (isNaN(idx) || !qtySold || qtySold <= 0) {
+        alert("Select item and quantity");
+        return;
+      }
+
+      const item = inventory[idx];
+      if (qtySold > item.qty) {
+        alert("Not enough stock!");
+        return;
+      }
+
+      const profit = qtySold * (item.sell - item.buy);
+      item.qty -= qtySold;
+
+      const saleRecord = {
+        date: new Date().toLocaleDateString('en-GB'),
+        item: item.name,
+        qty: qtySold,
+        profit: profit
+      };
+      sales.push(saleRecord);
+
+      saveData();
+      renderAll();
+      alert(`Sale logged! Profit: ${profit} XAF`);
+      showTab(3);
+    }
+
+    function renderSales() {
+      const tbody = document.querySelector('#sales-table tbody');
+      tbody.innerHTML = '';
+      let totalProfit = 0;
+
+      sales.forEach(s => {
+        totalProfit += s.profit;
+        const row = document.createElement('tr');
+        row.className = 'border-b';
+        row.innerHTML = `<td class="py-3">${s.date}</td><td>${s.item}</td><td class="text-center">${s.qty}</td><td class="text-right font-medium">${s.profit} XAF</td>`;
+        tbody.appendChild(row);
+      });
+
+      document.getElementById('total-profit-report').innerHTML = `Total Profit Recorded: <span class="text-3xl font-bold text-emerald-600">${totalProfit.toLocaleString()} XAF</span>`;
+      document.getElementById('total-profit').textContent = totalProfit.toLocaleString() + ' XAF';
+    }
+
+    function renderChart() {
+      const ctx = document.getElementById('salesChart');
+      if (window.myChart) window.myChart.destroy();
+
+      const dates = {};
+      sales.forEach(s => {
+        dates[s.date] = (dates[s.date] || 0) + s.profit;
+      });
+
+      window.myChart = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: Object.keys(dates),
+          datasets: [{
+            label: 'Daily Profit (XAF)',
+            data: Object.values(dates),
+            backgroundColor: '#10b981',
+            borderColor: '#059669',
+            borderWidth: 2,
+            borderRadius: 8
+          }]
+        },
+        options: { responsive: true, plugins: { legend: { display: false } } }
+      });
+    }
+
+    function renderLowStock() {
+      const low = inventory.filter(i => i.qty < 5).length;
+      document.getElementById('low-stock-count').textContent = low;
+    }
+
+    function renderAll() {
+      renderInventory();
+      renderSales();
+      renderChart();
+      renderLowStock();
+      populateSaleDropdown();
+    }
+
+    function showTab(n) {
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active', 'bg-green-100'));
+      document.querySelectorAll('button[onclick^="showTab"]').forEach((b, i) => {
+        if (i === n) b.classList.add('active', 'bg-green-100');
+      });
+      document.querySelectorAll('#content > div').forEach(d => d.classList.add('hidden'));
+      document.getElementById('tab-' + n).classList.remove('hidden');
+      if (n === 2) populateSaleDropdown();
+    }
+
+    // Sample data for new users
+    function addSampleData() {
+      if (inventory.length === 0) {
+        inventory = [
+          { name: "Tomatoes", unit: "kg", qty: 45, buy: 250, sell: 450 },
+          { name: "Plantain", unit: "bunch", qty: 28, buy: 800, sell: 1200 },
+          { name: "Maize", unit: "kg", qty: 120, buy: 180, sell: 320 },
+          { name: "Cassava", unit: "kg", qty: 60, buy: 150, sell: 280 }
+        ];
+        saveData();
+      }
+    }
+
+    // Init
+    window.onload = () => {
+      loadData();
+      addSampleData();
+      renderAll();
+      showTab(0);
+    };
+  </script>
+</body>
+</html>
